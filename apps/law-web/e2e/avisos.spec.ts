@@ -8,6 +8,7 @@ const replies: Replies = {
   'GET /me/notice-preferences': { status: 200, body: [] },
   'GET /me/notice-channels': { status: 200, body: ['email', 'telegram', 'whatsapp'].map((channel) => ({ channel, state: 'ready', recipient: null, lastFailure: null })) },
   'GET /me/notice-contact': { status: 200, body: { available: false, email: null, pending: null } },
+  'GET /me/whatsapp': { status: 200, body: { available: false, connected: null, pending: null, link: null, unit: { enabled: false, dailyLimit: 5, balance: 0, ready: false, canManage: false } } },
   'POST /notices/read': { status: 204 },
 };
 
@@ -92,7 +93,7 @@ test('changes how each notice arrives, channel by channel, and undoes what was n
     } });
   await page.goto('/sistema/notificacoes');
   const cell = (name: RegExp) => page.getByRole('button', { name });
-  await expect(page.locator('.notice-grid__cell')).toHaveCount(39);
+  await expect(page.locator('.notice-grid__cell')).toHaveCount(42);
   await cell(/^Convites para a unidade por WhatsApp: Na hora/).click();
   await expect(cell(/^Convites para a unidade por WhatsApp: Resumo do dia/)).toBeVisible();
   await expect(page.locator('.notice-grid__status')).toContainText('Preferência salva');
@@ -118,9 +119,9 @@ test('blocks the channels that do not send yet, and says why', async ({ page }) 
   await page.goto('/sistema/notificacoes');
   // A escolha antiga em um canal que não envia aparece bloqueada, não como ligada.
   await expect(page.getByRole('button', { name: 'Convites para a unidade por WhatsApp: Indisponível' })).toBeDisabled();
-  await expect(page.locator('.notice-grid__cell:disabled')).toHaveCount(26);
+  await expect(page.locator('.notice-grid__cell:disabled')).toHaveCount(28);
   await expect(page.locator('.notice-grid__cell.is-on')).toHaveCount(0);
-  await expect(page.getByText('WhatsApp: o envio por este canal ainda não existe no Law.')).toBeVisible();
+  await expect(page.getByText('WhatsApp: o envio por este canal ainda não está ligado.')).toBeVisible();
   await expect(page.getByText('Telegram: não há contato seu cadastrado.')).toBeVisible();
   await expect(page.getByRole('button', { name: /^Convites para a unidade por E-mail: Desligado/ })).toBeEnabled();
   expect(calls.some((call) => call.key.startsWith('PUT'))).toBe(false);
@@ -251,4 +252,45 @@ test('leaves no gap at the top without a notice', async ({ page }) => {
   await page.goto('/expedicoes/tarefas');
   await expect(page.getByRole('button', { name: 'Avisos, 1 novo' })).toBeVisible();
   await expect(page.locator('.platform-notices')).toBeHidden();
+});
+
+// Jorge, 01/01/2027: a chefia liga o canal com saldo, e cada pessoa conecta o próprio número com uma mensagem pronta.
+test('turns WhatsApp on for the unit, connects a number with a ready message and removes it', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  let view = { available: true, connected: null as string | null, pending: null as string | null, link: null as string | null,
+    unit: { enabled: false, dailyLimit: 5, balance: 120, ready: true, canManage: true } };
+  const calls = await mockApi(page, { ...replies,
+    'GET /me/whatsapp': () => ({ status: 200, body: { ...view, link: null } }),
+    'PUT /unit/whatsapp': (_url, body) => { view = { ...view, unit: { ...view.unit, ...(body as { enabled: boolean; dailyLimit: number }) } }; return { status: 200, body: view }; },
+    'POST /me/whatsapp': () => { view = { ...view, pending: '2027-01-02T12:00:00.000Z' }; return { status: 200, body: { ...view, link: 'https://wa.me/557300000000?text=FOKUS-AAAAAAAAAA' } }; },
+    'DELETE /me/whatsapp/pending': () => { view = { ...view, pending: null }; return { status: 200, body: view }; },
+    'DELETE /me/whatsapp': () => { view = { ...view, connected: null, pending: null }; return { status: 200, body: view }; } });
+  await page.goto('/sistema/notificacoes');
+  const unit = page.getByRole('region', { name: 'WhatsApp na unidade' });
+  const own = page.getByRole('region', { name: 'Seu WhatsApp para os avisos' });
+  await expect(unit).toContainText('Saldo: 120 créditos');
+  await expect(own).toHaveCount(0);
+  // A tela carrega o estilo dos cartões do Sistema mesmo quando é a primeira a abrir.
+  await expect(unit).toHaveCSS('border-top-style', 'solid');
+  await unit.getByLabel('Máximo de mensagens por pessoa em 24 horas').fill('3');
+  await unit.getByRole('button', { name: 'Ligar o WhatsApp' }).click();
+  await expect(page.getByText('WhatsApp ligado na unidade.')).toBeVisible();
+  expect(calls.find((call) => call.key === 'PUT /unit/whatsapp')?.body).toEqual({ enabled: true, dailyLimit: 3 });
+
+  await own.getByRole('button', { name: 'Conectar meu WhatsApp' }).click();
+  await own.getByRole('button', { name: 'Cancelar' }).click();
+  await own.getByRole('button', { name: 'Conectar meu WhatsApp' }).click();
+  const open = own.getByRole('link', { name: 'Abrir o WhatsApp' });
+  await expect(open).toHaveAttribute('href', 'https://wa.me/557300000000?text=FOKUS-AAAAAAAAAA');
+  for (const target of [open, own.getByRole('button', { name: 'Cancelar' })]) expect((await target.boundingBox())!.height).toBeGreaterThanOrEqual(36);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  if (process.env.WHATSAPP_SHOTS) await page.screenshot({ path: `${process.env.WHATSAPP_SHOTS}/celular.png`, fullPage: true });
+  // A mensagem chega pelo WhatsApp, fora desta tela: ela confirma sozinha.
+  view = { ...view, connected: '***2222', pending: null };
+  await expect(own).toContainText('***2222', { timeout: 8_000 });
+  await expect(page.getByText('WhatsApp conectado.')).toBeVisible();
+  await page.setViewportSize({ width: 1280, height: 900 });
+  if (process.env.WHATSAPP_SHOTS) await page.screenshot({ path: `${process.env.WHATSAPP_SHOTS}/computador.png`, fullPage: true });
+  await own.getByRole('button', { name: 'Retirar' }).click();
+  await expect(own.getByRole('button', { name: 'Conectar meu WhatsApp' })).toBeVisible();
 });

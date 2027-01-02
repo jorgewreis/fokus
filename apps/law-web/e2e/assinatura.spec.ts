@@ -35,3 +35,26 @@ test('explains the situation when the portal has not sent anything yet', async (
 
   await expect(page.getByText('O portal ainda não enviou os dados da assinatura desta unidade.')).toBeVisible();
 });
+
+test('shows the WhatsApp credits only to a unit that already received some', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const summary = { synced: false, syncedAt: null, portalUrl };
+  const credits = { sending: false, balance: 88, granted: 100, usedLast30Days: 12, entries: [
+    ...Array.from({ length: 9 }, (_, index) => ({ day: `2026-12-${String(10 - index).padStart(2, '0')}`, kind: 'use', amount: index === 0 ? 4 : 1 })),
+    { day: '2026-12-01', kind: 'courtesy', amount: 100 }] };
+  await mockApi(page, { ...replies(summary), 'GET /unit/message-credits': { status: 200, body: credits } });
+  await page.goto('/sistema/assinatura');
+  const card = page.getByRole('region', { name: 'Créditos do WhatsApp' });
+  await expect(card).toContainText('88 créditos');
+  await expect(card).toContainText('O envio pelo WhatsApp ainda não está ligado: o saldo fica guardado.');
+  await expect(card.getByRole('listitem').first()).toContainText('4 mensagens enviadas');
+  await expect(card.getByRole('listitem')).toHaveCount(8);
+  await card.getByRole('button', { name: 'Mostrar todo o extrato' }).click();
+  await expect(card.getByRole('listitem').last()).toContainText('Cortesia do Fokus');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+
+  await mockApi(page, { ...replies(summary), 'GET /unit/message-credits': { status: 200, body: { ...credits, balance: 0, granted: 0, usedLast30Days: 0, entries: [] } } });
+  await page.reload();
+  await expect(page.getByText('O portal ainda não enviou')).toBeVisible();
+  await expect(card).toHaveCount(0);
+});

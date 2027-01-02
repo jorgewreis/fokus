@@ -410,7 +410,7 @@ def signs_in():
 
 
 # Ligar o modo de envio ligaria também estes canais, que não foram pedidos.
-others = [label for name, label in (('TELEGRAM_BOT_TOKEN', 'Telegram'), ('WHATSAPP_ACCESS_TOKEN', 'WhatsApp')) if now(name)]
+others = [label for name, label in (('TELEGRAM_BOT_TOKEN', 'Telegram'), ('LAW_WHATSAPP_ACCESS_TOKEN', 'WhatsApp')) if now(name)]
 if others and not live:
     stop('Nada foi alterado. O Law também tem dados de %s, que seriam ligados junto com o e-mail.' % ' e '.join(others))
 failure = signs_in()

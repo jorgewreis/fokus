@@ -40,12 +40,46 @@ A relação aprovada também sai por este e-mail, com o PDF anexado, quando a li
 ## Telegram e WhatsApp
 
 - Telegram: `TELEGRAM_BOT_TOKEN`. O destino é o chat registrado para a pessoa.
-- WhatsApp Cloud API: `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_ACCESS_TOKEN` e, se houver, `WHATSAPP_TEMPLATE_NAME` (modelo aprovado pela Meta).
+- WhatsApp: seção "Envio pelo WhatsApp", abaixo.
+
+## Créditos pré-pagos do WhatsApp (Jorge, 01/01/2027)
+
+Um crédito vale uma mensagem. O Fokus Cloud concede (hoje, só cortesia da equipe, pela ficha da empresa) e o Law guarda o saldo de cada unidade (`message-credits.ts`, migração 126). Não há venda nem preço nesta etapa.
+
+- **Concessão:** `POST /internal/message-credits`, com a assinatura das demais rotas internas. O identificador vem do Cloud: repetir o envio não soma de novo. Lista vazia só consulta o saldo.
+- **Débito:** `sendWithCredit` debita um crédito da concessão mais antiga antes de enviar e o devolve se o envio falhar. A nova tentativa de uma entrega já debitada usa o mesmo crédito. O saldo é conferido antes de cada entrega ser reservada: sem ele, o aviso é pulado, sem falha nem tentativa gasta, e o sino e o e-mail continuam. De hora em hora, `message-credit-refunds` devolve o crédito de entrega que falhou sem devolução ou ficou pelo meio. E-mail, Telegram e o modo simulado não gastam crédito.
+- **Consulta:** `GET /unit/message-credits` (`subscription.read`) traz o saldo e o extrato de 90 dias, por dia e nunca por pessoa. O cartão aparece em Sistema, Assinatura, só para a unidade que já recebeu crédito.
+
+A falha que a Meta informa depois do envio também devolve o crédito (seção seguinte).
+
+## Envio pelo WhatsApp (Jorge, 01/01/2027)
+
+Uma conta só, a do Fokus, atende todas as unidades. O envio exige, ao mesmo tempo, `LAW_MESSAGING_MODE=live`, `LAW_WHATSAPP_COURT_AUTHORIZATION=confirmed` (declaração própria de que o tribunal autoriza o uso do WhatsApp, pois a do e-mail não alcança a Meta), as sete variáveis abaixo, o modelo aprovado na Meta, o canal ligado pela chefia, saldo na unidade e o número conectado pela própria pessoa. Faltando qualquer um, nada sai, e o sino e o e-mail continuam.
+
+| Variável | Conteúdo |
+| --- | --- |
+| `LAW_WHATSAPP_NUMBER` | número da empresa com 55 e DDD; é para ele que a pessoa manda a mensagem de conexão |
+| `LAW_WHATSAPP_PHONE_NUMBER_ID` | identificador do número na Meta |
+| `LAW_WHATSAPP_ACCOUNT_ID` | identificador da conta do WhatsApp Business (WABA) |
+| `LAW_WHATSAPP_ACCESS_TOKEN` | token permanente do usuário do sistema; segredo |
+| `LAW_WHATSAPP_TEMPLATE_NAME` | nome do modelo aprovado |
+| `LAW_WHATSAPP_APP_SECRET` | segredo do aplicativo, que confere a assinatura da Meta |
+| `LAW_WHATSAPP_VERIFY_TOKEN` | código escolhido por nós para a Meta conferir o endereço; segredo |
+
+- **Texto:** um parâmetro só, com título do aviso ou contagens. Nunca leva nome de parte nem número de processo, ao contrário do Telegram. O padrão é um resumo por dia, às 07:00 da unidade, com os avisos e as tarefas de todos os espaços numa única mensagem: primeiro as contagens, depois os títulos que couberem em 600 caracteres. O resumo que não pôde sair às 07:00 é tentado de hora em hora até o meio-dia, no máximo cinco vezes, com os avisos que já existiam às 07:00.
+- **Sem resposta da Meta:** a entrega fica `uncertain`, não é reenviada e mantém o crédito gasto. A situação recebida depois a confirma ou devolve o crédito; sem notícia em 24 horas, o crédito volta.
+- **Modelo:** categoria `UTILITY`, idioma `pt_BR`. Sugestão de nome e corpo: `fokus_law_aviso`, "Fokus Law: {{1}}. Abra o sistema para ver os detalhes."
+- **Trava de custo:** de 15 em 15 minutos, `whatsapp-template` confere na Meta se o modelo segue aprovado e como `UTILITY`. Fora disso, ou sem conferência positiva em 24 horas, todo envio para. Se a Meta cobrar uma mensagem como propaganda, o envio também para, por pelo menos um dia. O motivo fica em `law_whatsapp_state`.
+- **Conexão:** em Sistema, Notificações, a pessoa abre o WhatsApp com uma mensagem pronta e um código de uso único, que vale 15 minutos. A mensagem prova que o número é dela e registra que ela quer receber. Ficam guardados o telefone e o identificador que a Meta dá à pessoa (BSUID), porque quem esconde o telefone passa a vir só com o segundo. Para parar: Retirar na tela, que apaga o número, ou responder SAIR (ou PARAR, CANCELAR), que também apaga, em todas as unidades. Quem perde o acesso à unidade tem o número apagado em até uma hora. Outro texto recebido é ignorado e não é guardado.
+- **Unidade:** liga o canal e define o limite por pessoa (1 a 20 mensagens em 24 horas, padrão 5; o resumo diário tem lugar próprio, e quem o recebe tem uma vaga a menos para avisos na hora) quem tem `process.alerts.manage` ou `unit.policies.manage`. Essas pessoas recebem um aviso no sino quando resta um quinto da última concessão e quando o saldo acaba.
+- **Entrada da Meta:** `GET|POST /webhooks/whatsapp` (na produção, `https://law.fokuscloud.com.br/api/webhooks/whatsapp`), com a assinatura do campo `messages`. Só vale com `X-Hub-Signature-256` correto sobre os bytes recebidos. Mensagem informada como não entregue vira falha (`wa_<código>`), sem nova tentativa, e devolve o crédito. Antes de ligar, conferir na borda: o nginx precisa aceitar 3 MB nesse endereço (`client_max_body_size 3m`; o padrão documentado é 1 MB) e a Cloudflare não pode desafiar a Meta como robô.
+
+**Retorno de versão:** as variáveis têm o prefixo `LAW_` de propósito. A versão anterior a 01/01/2027 lia `WHATSAPP_ACCESS_TOKEN` e `WHATSAPP_PHONE_NUMBER_ID`, sem chave da unidade nem créditos, e mandava réu e número de processo. Nunca grave esses dois nomes no servidor.
 
 ## Ativação
 
 1. Definir as variáveis acima no ambiente do servidor, com `LAW_MESSAGING_MODE=live` e `LAW_MESSAGING_COURT_AUTHORIZATION=confirmed`. Na produção, `deploy/law-dev/email-producao.sh ligar`, no servidor, ou o workflow `law-email-envio.yml`, no GitHub, faz isso com a conta de e-mail do Fokus Cloud.
-2. O e-mail de cada pessoa é o do cadastro, trazido na entrada; quem prefere outro o informa em Sistema, Notificações, e digita o código recebido nele (seção abaixo). Telegram e WhatsApp ainda dependem de cadastro no banco, em `law_message_contacts`, com `verified_at` preenchido.
+2. O e-mail de cada pessoa é o do cadastro, trazido na entrada; quem prefere outro o informa em Sistema, Notificações, e digita o código recebido nele (seção abaixo). O WhatsApp é conectado na mesma tela. O Telegram ainda depende de cadastro no banco, em `law_message_contacts`, com `verified_at` preenchido.
 3. Chamar `POST /workspaces/:spaceId/notifications/dispatch` pelo próprio usuário. Sem canal configurado a rota responde 409 com o motivo.
 
 Cada envio gera um evento `message.sent` na auditoria. Falhas ficam como `failed` e podem ser retentadas até cinco vezes.

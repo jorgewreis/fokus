@@ -10,6 +10,7 @@
 .un-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 14px 24px; margin: 12px 0 0; }
 .un-form > :is(.panel-error, .permissions-form-actions) { grid-column: 1 / -1; margin: 0; }
 .un-missing { color: light-dark(#8A8494, oklch(0.644 0.025 302.7)); font-style: italic; }
+.un-card h3 { margin: 16px 0 0; font-size: 14px; }
 .un-policies { list-style: none; margin: 0; padding: 0; }
 .un-policies li { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 0; border-top: 1px solid light-dark(#E6E3EA, oklch(0.321 0.028 250)); }
 .un-policies li:first-child { border-top: 0; }

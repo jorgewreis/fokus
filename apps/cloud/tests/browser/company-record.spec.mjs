@@ -43,6 +43,8 @@ const auditEvents = [
     { id: 'EVT-2', action: 'billing.payment_status_updated', actor_type: 'gateway', actor_name: null, created_at: at(60) },
 ];
 
+const credits = { state: 'normal', balance: 88, granted: 100, max_courtesy: 1000, grants: [{ id: 'LMC-1', amount: 100, reason: 'Período beta', created_by: 'Equipe Modelo', created_at: at(60), delivered: true }] };
+
 const open = async (page, { payload = record(), path = '/backoffice/empresa?id=COM-1', width = 1440, permissions = admin.permissions } = {}) => {
     await page.setViewportSize({ width, height: 900 });
     await page.route('**/*', (route) => new URL(route.request().url()).hostname === '127.0.0.1' ? route.fallback() : route.abort());
@@ -51,6 +53,7 @@ const open = async (page, { payload = record(), path = '/backoffice/empresa?id=C
     await page.route('**/api/backoffice/payments?**', (route) => route.fulfill({ json: { data: payments, meta: meta(2) } }));
     await page.route('**/api/backoffice/companies/COM-1/people?**', (route) => route.fulfill({ json: { data: people, meta: meta(2) } }));
     await page.route('**/api/backoffice/companies/COM-1/audit?**', (route) => route.fulfill({ json: { data: auditEvents, meta: meta(2) } }));
+    await page.route('**/message-credits', (route) => route.fulfill({ json: credits }));
     await page.route('**/api/backoffice/companies/COM-1/record', (route) => typeof payload === 'function' ? payload(route) : route.fulfill({ json: payload }));
     await page.goto(path);
 };
@@ -396,4 +399,38 @@ test('o estilo da página acompanha a versão do roteador, para o navegador não
     // O index.html retira as tags de script depois de carregá-las: a versão é lida do arquivo servido.
     const version = /backoffice-router\.js\?v=([\w-]+)/.exec(await (await page.request.get('/backoffice/index.html')).text())[1];
     expect(new URL(await style.getAttribute('href'), page.url()).searchParams.get('v')).toBe(version);
+});
+
+test('conceder créditos do WhatsApp pede confirmação e não se repete depois de uma falha de rede', async ({ page }) => {
+    const sent = [];
+    await open(page, { path: '/backoffice/empresa?id=COM-1&aba=unidades', width: 390 });
+    const panel = page.getByRole('region', { name: 'Créditos do WhatsApp' });
+    await expect(panel).toContainText('Saldo: 88 créditos, de 100 recebidos.');
+    await expect(panel).toContainText('Período beta');
+    await page.route('**/message-credits', (route) => {
+        if (route.request().method() !== 'POST') return route.fallback();
+        sent.push(route.request().postDataJSON());
+        return sent.length === 1 ? route.abort() : route.fulfill({ json: { ...credits, state: 'sem_resposta', balance: null, granted: null, grants: [{ ...credits.grants[0], id: 'LMC-2', amount: 50, delivered: false }, ...credits.grants] } });
+    });
+    await panel.getByLabel('Quantidade de créditos').fill('50');
+    await panel.getByLabel('Motivo (só a equipe vê)').fill('Teste do envio');
+    for (let attempt = 0; attempt < 2; attempt++) {
+        await panel.getByRole('button', { name: 'Conceder cortesia' }).click();
+        await page.getByRole('alertdialog').getByRole('button', { name: 'Conceder', exact: true }).click();
+        await expect.poll(() => sent.length).toBe(attempt + 1);
+        await expect(panel.getByRole(attempt === 0 ? 'alert' : 'status').last()).toBeVisible();
+    }
+    expect(sent[0]).toMatchObject({ amount: 50, reason: 'Teste do envio' });
+    expect(sent[1]).toEqual(sent[0]);
+    await expect(panel).toContainText('O Law ainda não confirmou; o envio se repete a cada 5 minutos.');
+    await expect(panel.getByText('Aguardando o Law')).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    expect((await new AxeBuilder({ page }).include('#company-record-credits').analyze()).violations).toEqual([]);
+});
+
+test('quem só consulta empresas vê o saldo, sem conceder', async ({ page }) => {
+    await open(page, { path: '/backoffice/empresa?id=COM-1&aba=unidades', payload: { ...record(), can_resend: false } });
+    const panel = page.getByRole('region', { name: 'Créditos do WhatsApp' });
+    await expect(panel).toContainText('Saldo: 88 créditos');
+    await expect(panel.getByRole('button')).toHaveCount(0);
 });

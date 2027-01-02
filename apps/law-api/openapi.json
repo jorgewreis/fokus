@@ -34573,7 +34573,7 @@
                 "properties": {
                   "preferences": {
                     "type": "array",
-                    "maxItems": 42,
+                    "maxItems": 45,
                     "items": {
                       "type": "object",
                       "additionalProperties": false,
@@ -34597,6 +34597,7 @@
                             "prescription",
                             "idle_process",
                             "custody_signal",
+                            "message_credits",
                             "suggestion",
                             "beta_reminder",
                             "tasks"
@@ -35169,6 +35170,422 @@
                         "resendAt": {
                           "type": "string",
                           "format": "date-time"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/me/whatsapp": {
+      "get": {
+        "tags": [
+          "Preferências"
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "available",
+                    "connected",
+                    "pending",
+                    "link",
+                    "unit"
+                  ],
+                  "properties": {
+                    "available": {
+                      "type": "boolean"
+                    },
+                    "connected": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "pending": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "link": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "unit": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "enabled",
+                        "dailyLimit",
+                        "balance",
+                        "ready",
+                        "canManage"
+                      ],
+                      "properties": {
+                        "enabled": {
+                          "type": "boolean"
+                        },
+                        "dailyLimit": {
+                          "type": "integer"
+                        },
+                        "balance": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "ready": {
+                          "type": "boolean"
+                        },
+                        "canManage": {
+                          "type": "boolean"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Preferências"
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "available",
+                    "connected",
+                    "pending",
+                    "link",
+                    "unit"
+                  ],
+                  "properties": {
+                    "available": {
+                      "type": "boolean"
+                    },
+                    "connected": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "pending": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "link": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "unit": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "enabled",
+                        "dailyLimit",
+                        "balance",
+                        "ready",
+                        "canManage"
+                      ],
+                      "properties": {
+                        "enabled": {
+                          "type": "boolean"
+                        },
+                        "dailyLimit": {
+                          "type": "integer"
+                        },
+                        "balance": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "ready": {
+                          "type": "boolean"
+                        },
+                        "canManage": {
+                          "type": "boolean"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Preferências"
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "available",
+                    "connected",
+                    "pending",
+                    "link",
+                    "unit"
+                  ],
+                  "properties": {
+                    "available": {
+                      "type": "boolean"
+                    },
+                    "connected": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "pending": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "link": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "unit": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "enabled",
+                        "dailyLimit",
+                        "balance",
+                        "ready",
+                        "canManage"
+                      ],
+                      "properties": {
+                        "enabled": {
+                          "type": "boolean"
+                        },
+                        "dailyLimit": {
+                          "type": "integer"
+                        },
+                        "balance": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "ready": {
+                          "type": "boolean"
+                        },
+                        "canManage": {
+                          "type": "boolean"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/me/whatsapp/pending": {
+      "delete": {
+        "tags": [
+          "Preferências"
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "available",
+                    "connected",
+                    "pending",
+                    "link",
+                    "unit"
+                  ],
+                  "properties": {
+                    "available": {
+                      "type": "boolean"
+                    },
+                    "connected": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "pending": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "link": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "unit": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "enabled",
+                        "dailyLimit",
+                        "balance",
+                        "ready",
+                        "canManage"
+                      ],
+                      "properties": {
+                        "enabled": {
+                          "type": "boolean"
+                        },
+                        "dailyLimit": {
+                          "type": "integer"
+                        },
+                        "balance": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "ready": {
+                          "type": "boolean"
+                        },
+                        "canManage": {
+                          "type": "boolean"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/unit/whatsapp": {
+      "put": {
+        "tags": [
+          "Unidade"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "enabled",
+                  "dailyLimit"
+                ],
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "dailyLimit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 20
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "available",
+                    "connected",
+                    "pending",
+                    "link",
+                    "unit"
+                  ],
+                  "properties": {
+                    "available": {
+                      "type": "boolean"
+                    },
+                    "connected": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "pending": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "link": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "unit": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "enabled",
+                        "dailyLimit",
+                        "balance",
+                        "ready",
+                        "canManage"
+                      ],
+                      "properties": {
+                        "enabled": {
+                          "type": "boolean"
+                        },
+                        "dailyLimit": {
+                          "type": "integer"
+                        },
+                        "balance": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "ready": {
+                          "type": "boolean"
+                        },
+                        "canManage": {
+                          "type": "boolean"
                         }
                       }
                     }
@@ -51225,6 +51642,18 @@
         }
       }
     },
+    "/internal/message-credits": {
+      "post": {
+        "tags": [
+          "Ingestões do Cloud"
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
     "/internal/platform-notices": {
       "post": {
         "tags": [
@@ -51245,6 +51674,79 @@
         "responses": {
           "200": {
             "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/unit/message-credits": {
+      "get": {
+        "tags": [
+          "Unidade"
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "sending",
+                    "balance",
+                    "granted",
+                    "usedLast30Days",
+                    "entries"
+                  ],
+                  "properties": {
+                    "sending": {
+                      "type": "boolean"
+                    },
+                    "balance": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "granted": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "usedLast30Days": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "entries": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "day",
+                          "kind",
+                          "amount"
+                        ],
+                        "properties": {
+                          "day": {
+                            "type": "string",
+                            "format": "date"
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "courtesy",
+                              "use"
+                            ]
+                          },
+                          "amount": {
+                            "type": "integer",
+                            "minimum": 1
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }

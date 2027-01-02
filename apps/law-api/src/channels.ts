@@ -6,7 +6,8 @@ import nodemailer from 'nodemailer';
 export const MESSAGE_CHANNELS = ['email', 'telegram', 'whatsapp'] as const;
 export type MessageChannel = typeof MESSAGE_CHANNELS[number];
 
-export type OutgoingMessage = { to: string; subject?: string; text: string };
+/** `reference` volta nos avisos de situação do provedor: é o identificador da entrega, sem dado de pessoa. */
+export type OutgoingMessage = { to: string; subject?: string; text: string; reference?: string };
 export type SendResult = { providerMessageId: string | null };
 
 export interface ChannelAdapter {
@@ -25,11 +26,17 @@ export class ChannelError extends Error {
   }
 }
 
-type Fetch = (url: string, init: { method: string; headers: Record<string, string>; body: string }) =>
+/** O provedor pode ter aceitado a mensagem, mas a resposta não chegou. Não se manda de novo: a pessoa receberia, e a unidade pagaria, duas vezes. */
+export const UNCERTAIN = 'uncertain';
+/** Falhas em que o pedido com certeza não chegou ao provedor. */
+const NOT_SENT = new Set(['ENOTFOUND', 'EAI_AGAIN', 'ECONNREFUSED', 'UND_ERR_CONNECT_TIMEOUT']);
+const transportFailure = (error: unknown): string => NOT_SENT.has(String((error as { cause?: { code?: unknown } } | null)?.cause?.code)) ? 'connection' : UNCERTAIN;
+
+type Fetch = (url: string, init: { method: string; headers: Record<string, string>; body: string; signal?: AbortSignal }) =>
   Promise<{ ok: boolean; status: number; json(): Promise<unknown> }>;
 
 const TELEGRAM_API = 'https://api.telegram.org';
-const WHATSAPP_API = 'https://graph.facebook.com/v21.0';
+export const WHATSAPP_API = 'https://graph.facebook.com/v27.0';
 
 export function createSimulatedAdapter(channel: MessageChannel): ChannelAdapter {
   return { channel, simulated: true, async send() { return { providerMessageId: `simulated:${randomUUID()}` }; } };
@@ -53,6 +60,14 @@ export function createTelegramAdapter(botToken: string, fetchImpl: Fetch = fetch
   };
 }
 
+/** Identificador que a Meta dá a quem esconde o telefone (BSUID): vai em outro campo. */
+const USER_ID = /^[A-Z]{2}\./;
+/** O parâmetro do modelo não aceita quebra de linha, tabulação nem muitos espaços seguidos. */
+const templateText = (text: string): string => {
+  const line = text.trim().replace(/\s*\n\s*/g, ' · ').replace(/\s+/g, ' ');
+  return line.length > 600 ? `${line.slice(0, 597)}...` : line;
+};
+
 /**
  * WhatsApp Cloud API. Mensagens iniciadas pelo sistema, fora da janela de conversa de 24 horas, exigem modelo
  * aprovado pela Meta: quando `templateName` é informado, o texto vai como único parâmetro desse modelo.
@@ -63,18 +78,25 @@ export function createWhatsAppAdapter(options: { phoneNumberId: string; accessTo
     channel: 'whatsapp',
     simulated: false,
     noticeReady: Boolean(options.templateName),
-    async send({ to, text }) {
+    async send({ to, text, reference }) {
       const message = options.templateName
         ? { type: 'template', template: { name: options.templateName, language: { code: 'pt_BR' },
-          components: [{ type: 'body', parameters: [{ type: 'text', text: text.replace(/\s*\n\s*/g, ' · ') }] }] } }
+          components: [{ type: 'body', parameters: [{ type: 'text', text: templateText(text) }] }] } }
         : { type: 'text', text: { body: text, preview_url: false } };
       const response = await fetchImpl(`${WHATSAPP_API}/${options.phoneNumberId}/messages`, {
         method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${options.accessToken}` },
-        body: JSON.stringify({ messaging_product: 'whatsapp', to, ...message }),
-      });
-      if (!response.ok) throw new ChannelError('whatsapp', `http_${response.status}`);
-      const body = await response.json() as { messages?: { id?: string }[] };
-      return { providerMessageId: body.messages?.[0]?.id ?? null };
+        body: JSON.stringify({ messaging_product: 'whatsapp', ...(USER_ID.test(to) ? { recipient: to } : { to }), ...message, ...(reference ? { biz_opaque_callback_data: reference } : {}) }),
+        signal: AbortSignal.timeout(15_000),
+      }).catch((error: unknown) => { throw new ChannelError('whatsapp', transportFailure(error)); });
+      if (!response.ok) {
+        // Só o número do erro da Meta; a mensagem dela pode trazer o telefone.
+        const failure = await response.json().catch(() => null) as { error?: { code?: unknown } } | null;
+        // Erro de servidor sem código da Meta pode vir depois do aceite.
+        throw new ChannelError('whatsapp', Number.isSafeInteger(failure?.error?.code) ? `wa_${String(failure!.error!.code)}` : response.status >= 500 ? UNCERTAIN : `http_${response.status}`);
+      }
+      // Aceita: sem o identificador, a situação ainda é reconhecida pela referência.
+      const body = await response.json().catch(() => null) as { messages?: { id?: string }[] } | null;
+      return { providerMessageId: body?.messages?.[0]?.id ?? null };
     },
   };
 }
@@ -162,10 +184,12 @@ export function readMessagingConfig(env: NodeJS.ProcessEnv, fetchImpl?: Fetch): 
     adapters.email = createEmailAdapter((message) => send({ ...message, from, replyTo }));
   }
   if (env.TELEGRAM_BOT_TOKEN) adapters.telegram = createTelegramAdapter(env.TELEGRAM_BOT_TOKEN, fetchImpl);
-  if (env.WHATSAPP_PHONE_NUMBER_ID && env.WHATSAPP_ACCESS_TOKEN) {
+  // Declaração própria: a autorização dada para o e-mail não alcança a Meta. O prefixo LAW_ também protege o retorno de versão: o código anterior a
+  // 01/01/2027 lia os nomes sem ele e mandava réu e número de processo.
+  if (env.LAW_WHATSAPP_COURT_AUTHORIZATION === 'confirmed' && env.LAW_WHATSAPP_PHONE_NUMBER_ID && env.LAW_WHATSAPP_ACCESS_TOKEN) {
     adapters.whatsapp = createWhatsAppAdapter({
-      phoneNumberId: env.WHATSAPP_PHONE_NUMBER_ID, accessToken: env.WHATSAPP_ACCESS_TOKEN,
-      templateName: env.WHATSAPP_TEMPLATE_NAME || undefined,
+      phoneNumberId: env.LAW_WHATSAPP_PHONE_NUMBER_ID, accessToken: env.LAW_WHATSAPP_ACCESS_TOKEN,
+      templateName: env.LAW_WHATSAPP_TEMPLATE_NAME || undefined,
     }, fetchImpl);
   }
   return { mode, adapters, blockedReason: null };

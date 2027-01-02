@@ -9,7 +9,8 @@ import { notificationErrors, NotificationService, NotificationWorkspaceNotFoundE
 import { isAllSpaces } from './space-scope.js';
 import { lawContext } from './permission-gate.js';
 import { SignatureService } from './signatures.js';
-import { ChannelError, deliversNotices, MESSAGE_CHANNELS, readMessagingConfig, type ChannelAdapter, type MessageChannel, type MessagingConfig } from './channels.js';
+import { canSendNow, sendWithCredit } from './message-credits.js';
+import { ChannelError, UNCERTAIN, deliversNotices, MESSAGE_CHANNELS, readMessagingConfig, type ChannelAdapter, type MessageChannel, type MessagingConfig } from './channels.js';
 import { recordAudit } from './audit-log.js';
 
 // REI-539: textos, planejamento e envio. Sem canal configurado (padrão) nada sai do sistema.
@@ -63,6 +64,14 @@ export function composeEmailSummary(notices: readonly Pick<LawNotification, 'typ
   return { subject: 'Fokus Law · resumo do dia', body: `${lines.join('\n')}\n\nAbra o sistema para ver os itens.` };
 }
 
+/** As contagens das tarefas de todos os espaços, somadas, para o resumo único do WhatsApp. */
+export async function taskSummary(pool: Pool, session: LawSession, role: LawRole, spaceIds: readonly string[], canConfirm: boolean): Promise<string[]> {
+  const service = new NotificationService(pool);
+  const unread: LawNotification[] = [];
+  for (const spaceId of spaceIds) unread.push(...(await service.list(session, role, spaceId, canConfirm)).items.filter((item) => !item.read && item.type !== 'sector_unattended'));
+  return composeEmailSummary(unread)?.body.split('\n\n')[0]!.split('\n') ?? [];
+}
+
 export class MessagePreviewService {
   private readonly notifications: NotificationService;
   private readonly signatures: SignatureService;
@@ -112,16 +121,17 @@ export class MessagePreviewService {
 }
 
 
-/** Planned sends for one channel: one e-mail summary per distinct content, one messenger text per unread notice. */
+/** Planned sends for one channel: one summary per distinct content (e-mail and WhatsApp), one messenger text per unread notice (Telegram). */
 export type PlannedMessage = { channel: MessageChannel; key: string; subject?: string; text: string };
 
 export function planMessages(channels: readonly MessageChannel[], preview: Pick<LawMessagePreview, 'email' | 'messages'>,
   day: string): PlannedMessage[] {
   return channels.flatMap((channel): PlannedMessage[] => {
-    if (channel !== 'email') return preview.messages.map((message) => ({ channel, key: message.key, text: message.text }));
+    if (channel === 'telegram') return preview.messages.map((message) => ({ channel, key: message.key, text: message.text }));
+    // O WhatsApp leva só as contagens, como o e-mail: nem parte nem número de processo, e uma mensagem só, porque cada uma gasta um crédito.
     if (!preview.email) return [];
     const digest = createHash('sha256').update(preview.email.body).digest('hex').slice(0, 16);
-    return [{ channel, key: `summary:${day}:${digest}`, subject: preview.email.subject, text: preview.email.body }];
+    return [{ channel, key: `summary:${day}:${digest}`, subject: preview.email.subject, text: channel === 'whatsapp' ? preview.email.body.split('\n\n')[0]! : preview.email.body }];
   });
 }
 
@@ -158,7 +168,7 @@ export async function claimDelivery(pool: Pool, scope: Scope, channel: MessageCh
   const [claimed] = await pool.execute<ResultSetHeader>(`UPDATE law_message_deliveries
     SET status = 'queued', attempts = attempts + 1, claimed_at = CURRENT_TIMESTAMP(3), failure_code = NULL
     WHERE ${where} AND attempts < ? AND (
-      (status = 'failed')
+      (status = 'failed' AND COALESCE(failure_code, '') <> '${UNCERTAIN}')
       OR (status = 'queued' AND claimed_at < CURRENT_TIMESTAMP(3) - INTERVAL ${CLAIM_LEASE_MINUTES} MINUTE))`,
   [...args, MAX_DELIVERY_ATTEMPTS]);
   if (claimed.affectedRows !== 1) return null;
@@ -166,11 +176,13 @@ export async function claimDelivery(pool: Pool, scope: Scope, channel: MessageCh
   return rows[0]?.deliveryId ?? null;
 }
 
+/** Só encerra a entrega reservada: a falha que o provedor informou enquanto isso não é coberta pelo "enviado". */
 export async function recordDelivery(pool: Pool, scope: Scope, deliveryId: string, status: 'sent' | 'simulated' | 'failed',
   providerMessageId: string | null, failureCode: string | null): Promise<void> {
-  await pool.execute(`UPDATE law_message_deliveries
+  const [closed] = await pool.execute<ResultSetHeader>(`UPDATE law_message_deliveries
     SET status = ?, provider_message_id = ?, failure_code = ?, finished_at = CURRENT_TIMESTAMP(3)
-    WHERE delivery_id = ?`, [status, providerMessageId, failureCode, deliveryId]);
+    WHERE delivery_id = ? AND status = 'queued'`, [status, providerMessageId, failureCode, deliveryId]);
+  if (closed.affectedRows !== 1) return;
   await recordAudit(pool, { organizationId: scope.organizationId, unitId: scope.unitId, issuer: scope.issuer, subject: scope.subject }, { action: 'message.sent', resourceType: 'message_delivery', resourceId: deliveryId, data: { status, failureCode } });
 }
 
@@ -197,11 +209,13 @@ export async function dispatchForUser(pool: Pool, input: DispatchInput): Promise
     for (const planned of planMessages([contact.channel], preview, day)) {
       // Simulated runs write nothing to the queue, so a later live run still delivers the same notice.
       if (adapter.simulated) { summary.simulated += 1; continue; }
+      if (!await canSendNow(pool, scope, adapter)) { summary.skipped += 1; continue; }
       const deliveryId = await claimDelivery(pool, scope, contact.channel, planned.key);
       if (!deliveryId) { summary.skipped += 1; continue; }
       let providerMessageId: string | null;
       try {
-        providerMessageId = (await adapter.send({ to: contact.address, subject: planned.subject, text: planned.text })).providerMessageId;
+        providerMessageId = (await sendWithCredit(pool, scope, contact.channel, deliveryId,
+          () => adapter.send({ to: contact.address, subject: planned.subject, text: planned.text, reference: deliveryId }))).providerMessageId;
       } catch (error) {
         // Only a failed send is recorded as failed. A failure to record a successful send leaves the claim to expire.
         const code = error instanceof ChannelError ? error.code : 'unexpected';
@@ -245,7 +259,13 @@ export function describeChannels(adapters: Partial<Record<MessageChannel, Channe
   });
 }
 
-export async function channelStates(pool: Pool, session: LawSession, adapters: Partial<Record<MessageChannel, ChannelAdapter>>): Promise<LawMessageChannelState[]> {
+export async function channelStates(pool: Pool, session: LawSession, configured: Partial<Record<MessageChannel, ChannelAdapter>>): Promise<LawMessageChannelState[]> {
+  const adapters = { ...configured };
+  if (adapters.whatsapp && !adapters.whatsapp.simulated) {
+    const [enabled] = await pool.execute<RowDataPacket[]>('SELECT 1 FROM law_whatsapp_settings WHERE organization_id = ? AND unit_id = ? AND enabled = TRUE', [session.tenant.organizationId, session.tenant.unitId]);
+    // Desligado na unidade, o canal não existe para ninguém dela.
+    if (!enabled.length) delete adapters.whatsapp;
+  }
   const tenant = [session.tenant.organizationId, session.tenant.unitId, session.issuer, session.subject];
   const [contacts] = await pool.execute<RowDataPacket[]>(`SELECT channel, address, enabled, verified_at IS NOT NULL AS verified
     FROM law_message_contacts WHERE organization_id = ? AND unit_id = ? AND issuer = ? AND subject = ?`, tenant);

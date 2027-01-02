@@ -51,6 +51,7 @@ import { registerSupportRevocationRoute } from './support-revocation.js';
 import { registerSupportTicketAccessesRoute } from './support-ticket-accesses.js';
 import { registerUnitAuditRoutes } from './unit-audit.js';
 import { registerUnitConsultationStatusRoute } from './unit-consultation-status.js';
+import { registerMessageCreditIngestRoute, registerMessageCreditRoutes } from './message-credits.js';
 import { registerUnitDirectoryRoute } from './unit-directory.js';
 import { registerPlatformNoticeRoute } from './platform-notices.js';
 import { registerSuggestionRoutes } from './suggestions.js';
@@ -60,6 +61,8 @@ import { registerPenalWatchRoutes } from './penal-watch.js';
 import { unitToday } from './unit-calendar.js';
 import { registerUnitPolicyRoutes } from './unit-policies.js';
 import { registerUnitProfileRoutes } from './unit-profile.js';
+import { registerWhatsAppRoutes, type WhatsAppConfig } from './whatsapp.js';
+import { registerWhatsAppWebhook } from './whatsapp-webhook.js';
 import { registerUnitSummaryIngestRoute, registerUnitSummaryRoutes } from './unit-summary.js';
 
 export type LawRouteDependencies = {
@@ -79,6 +82,8 @@ export type LawRouteDependencies = {
   unitProjection: { secret: string; issuer: string; supportAccessLimit: number } | null;
   /** Credencial de serviço para convidar pessoas pelo Cloud (REI-727); sem ela o recurso responde 503. */
   cloudService: ReturnType<typeof parseCloudServiceConfig>;
+  /** Conta do WhatsApp na Meta; sem ela, a entrada da Meta não existe. */
+  whatsApp?: WhatsAppConfig | null;
   pingDatabase: () => Promise<unknown>;
   /** Sistema › Integrações (REI-843): se a TPU tem endereço e a política de nova consulta em vigor. */
   integrations?: { tpuConfigured: boolean; refresh: IntegrationRefreshPolicy };
@@ -117,6 +122,8 @@ export function registerLawRoutes(app: FastifyInstance, deps: LawRouteDependenci
   registerMessageRoutes(app, database);
   registerNoticeRoutes(app, database);
   registerNoticeContactRoutes(app, database, cpfIdentitySecret);
+  registerWhatsAppRoutes(app, database);
+  if (deps.whatsApp) registerWhatsAppWebhook(app, database, deps.whatsApp);
   registerCourtConsultationRoutes(app, database, deps.courtService);
   // Minhas sessões e o encerramento pelo administrador (REI-845).
   registerSessionDeviceRoutes(app, new SessionDeviceService(database));
@@ -141,9 +148,11 @@ export function registerLawRoutes(app: FastifyInstance, deps: LawRouteDependenci
     registerSupportTicketAccessesRoute(app, database, { ...deps.unitProjection, accessLimit: deps.unitProjection.supportAccessLimit });
     registerUnitConsultationStatusRoute(app, database, { ...deps.unitProjection, workerEnabled: (deps.integrations?.refresh.workerIntervalMs ?? 0) > 0 });
     registerUnitDirectoryRoute(app, database, deps.unitProjection);
+    registerMessageCreditIngestRoute(app, database, deps.unitProjection);
     registerPlatformNoticeRoute(app, database, deps.unitProjection);
   }
   registerUnitSummaryRoutes(app, database, deps.portalUrl, deps.cloudService !== null);
+  registerMessageCreditRoutes(app, database);
   registerUnitProfileRoutes(app, database, deps.portalUrl, deps.cloudService);
   registerUnitPolicyRoutes(app, database);
   registerSuggestionRoutes(app, database, deps.cloudService);

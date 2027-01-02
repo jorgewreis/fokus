@@ -5,7 +5,7 @@ import { lawDefaultNoticeFrequency, lawNoticeFrequencyAllowed } from '@fokus/con
 import type { AuthorizationSnapshot } from '../src/authorization.js';
 import type { ChannelAdapter, MessageChannel } from '../src/channels.js';
 import { emit } from '../src/domain-events.js';
-import { NoticeDispatcher, NoticeService, noticeDigest, noticeMessage } from '../src/system-notices.js';
+import { NoticeDispatcher, NoticeService, noticeDigest, whatsAppDigest, noticeMessage } from '../src/system-notices.js';
 
 // REI-840: central de avisos. Um banco em memória responde só às consultas deste módulo.
 type Notice = {
@@ -147,6 +147,16 @@ describe('central de avisos (REI-840)', () => {
     expect(await dispatcher.runImmediate()).toMatchObject({ sent: 0, skipped: 1 });
   });
 
+  it('a falha de uma pessoa não atrasa os avisos das outras, e vai para o registro da rotina', async () => {
+    const db = fakeDatabase({ contacts: [{ ...ana, channel: 'telegram', address: '@ana' }, { ...bia, channel: 'telegram', address: '@bia' }] });
+    const people = authorizationFor({ ana: snapshot('server', ['process.read']), bia: snapshot('server', ['process.read']) });
+    for (const person of [ana, bia]) await new NoticeService(db.pool, people).sendTest(sessionOf(person));
+    const telegram = recordingAdapter('telegram');
+    const failing = { resolve: async (session: LawSession) => { if (session.subject === 'ana') throw new Error('banco fora'); return people.resolve(session); } };
+    await expect(new NoticeDispatcher(db.pool, failing, { telegram: telegram.adapter }).runImmediate()).rejects.toThrow('banco fora');
+    expect(telegram.sent.map((message) => message.to)).toEqual(['@bia']);
+  });
+
   it('o resumo do dia respeita a preferência de cada canal e roda no fuso da unidade', async () => {
     const db = fakeDatabase({ contacts: [{ ...ana, channel: 'email', address: 'ana@exemplo.invalid' }, { ...bia, channel: 'email', address: 'bia@exemplo.invalid' }],
       zone: 'America/Manaus' });
@@ -224,5 +234,13 @@ describe('central de avisos (REI-840)', () => {
     await expect(service.setPreferences(sessionOf(ana), [{ type: 'tasks', channel: 'email', frequency: 'immediate' }])).rejects.toThrow();
     await expect(service.setPreferences(sessionOf(ana), [{ type: 'invite', channel: 'email', frequency: 'off' }, { type: 'invite', channel: 'email', frequency: 'digest' }])).rejects.toThrow();
     await expect(service.sendTest({ ...sessionOf(ana), support: { ticket: 'T-1' } } as unknown as LawSession)).rejects.toThrow();
+  });
+
+  it('puts the task counts first in the WhatsApp summary and tells how many titles were left out', () => {
+    expect(whatsAppDigest(['Aviso A'], ['2 tarefas vencidas'])).toBe('2 tarefas vencidas\nAviso A');
+    const long = whatsAppDigest(Array.from({ length: 20 }, (_, index) => `Aviso ${index} ${'x'.repeat(60)}`), ['2 tarefas vencidas']);
+    expect(long).toMatch(/^2 tarefas vencidas\n/);
+    expect(long).toMatch(/\nmais 1\d avisos$/);
+    expect(long.replaceAll('\n', ' · ').length).toBeLessThanOrEqual(600);
   });
 });
