@@ -8,6 +8,7 @@ import {
 } from '@fokus/contracts';
 import { AuthorizationDeniedError, canReadProcessInScope, hasLawPermission, type AuthorizationService, type AuthorizationSnapshot } from './authorization.js';
 import { ChannelError, deliversNotices, readMessagingConfig, type ChannelAdapter, type MessageChannel, type MessagingConfig } from './channels.js';
+import { canSendNow, sendWithCredit } from './message-credits.js';
 import { channelStates, claimDelivery, dispatchForUser, recordDelivery, type DeliveryScope } from './messages.js';
 import { NotificationService } from './notifications.js';
 import { lawSessionOf } from './permission-gate.js';
@@ -184,16 +185,20 @@ export class NoticeDispatcher {
     if (!adapter) return;
     if (adapter.simulated) { summary.simulated += 1; return; }
     const scope: DeliveryScope = { ...member, spaceId: '' };
+    if (!await canSendNow(this.pool, member, adapter)) { summary.skipped += 1; return; }
     const deliveryId = await claimDelivery(this.pool, scope, contact.channel, key);
     if (!deliveryId) { summary.skipped += 1; return; }
+    let providerMessageId: string | null;
     try {
-      const sent = await adapter.send({ to: contact.address, subject: message.subject, text: message.text });
-      await recordDelivery(this.pool, scope, deliveryId, 'sent', sent.providerMessageId, null);
-      summary.sent += 1;
+      providerMessageId = (await sendWithCredit(this.pool, member, contact.channel, deliveryId, () => adapter.send({ to: contact.address, subject: message.subject, text: message.text }))).providerMessageId;
     } catch (error) {
       await recordDelivery(this.pool, scope, deliveryId, 'failed', null, error instanceof ChannelError ? error.code : 'unexpected');
       summary.failed += 1;
+      return;
     }
+    // Fora do envio: a mensagem que saiu e não pôde ser registrada não conta como falha, que a mandaria de novo.
+    await recordDelivery(this.pool, scope, deliveryId, 'sent', providerMessageId, null);
+    summary.sent += 1;
   }
 
   /** Avisos não lidos dos últimos dois dias, para quem escolheu receber na hora. */

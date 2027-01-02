@@ -1,4 +1,4 @@
-"""Exercise origin-shaped history, thirty-two migrations, forward-only recovery and synthetic restore."""
+"""Exercise origin-shaped history, thirty-three migrations, forward-only recovery and synthetic restore."""
 import argparse
 import hashlib
 import importlib.util
@@ -57,12 +57,13 @@ EXPECTED_NEW_MIGRATIONS = [
     '2026_12_26_000001_add_contact_data_to_law_units.php',
     '2026_12_29_000001_create_law_suggestions.php',
     '2026_12_29_000002_add_audience_to_plans.php',
+    '2027_01_01_000001_create_law_message_credit_grants.php',
 ]
 
 
 def require_new_migrations(names):
     if names != EXPECTED_NEW_MIGRATIONS:
-        raise RuntimeError('Expected exactly thirty-two named candidate migrations including the Law access lifecycle, unit deliveries, backoffice sessions, support tickets, platform health, Law notices, unit contact data, Law suggestions, plan audience, unit time zone, Law Beta, authority and idempotency migrations')
+        raise RuntimeError('Expected exactly thirty-three named candidate migrations including the Law access lifecycle, unit deliveries, backoffice sessions, support tickets, platform health, Law notices, unit contact data, Law suggestions, plan audience, unit time zone, Law Beta, message credits, authority and idempotency migrations')
 
 
 def require_origin_shape(result):

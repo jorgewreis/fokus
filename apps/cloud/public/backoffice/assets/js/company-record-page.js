@@ -1,13 +1,13 @@
-import { S as e, T as t, _ as n, a as r, b as i, c as a, d as o, f as s, g as c, l, m as u, n as d, t as f, u as p, v as m, w as h, x as g } from "./react-shared-8uTN4gXr.js";
-import { t as _ } from "./react-shared-DZ91j4MP.js";
+import { S as e, T as t, _ as n, a as r, b as i, c as a, d as o, f as s, g as c, l, m as u, n as d, r as f, t as p, u as m, v as h, w as g, x as _ } from "./react-shared-8uTN4gXr.js";
+import { t as v } from "./react-shared-DZ91j4MP.js";
 // resources/js/backoffice/company-record/format.ts
-var v = t(), y = h(), b = {
+var y = t(), b = g(), x = {
 	ativa: ["Ativa", "success"],
 	suspensa: ["Suspensa", "warning"],
 	pendente: ["Pendente", "info"],
 	encerrando: ["Em encerramento", "warning"],
 	encerrada: ["Encerrada", "secondary"]
-}, x = {
+}, S = {
 	ativa: ["Ativa", "success"],
 	aguardando_pagamento: ["Aguardando pagamento", "info"],
 	pendente: ["Pendente", "info"],
@@ -15,42 +15,42 @@ var v = t(), y = h(), b = {
 	suspensa: ["Suspensa", "warning"],
 	cancelamento_agendado: ["Cancelamento agendado", "warning"],
 	encerrada: ["Encerrada", "secondary"]
-}, S = {
+}, C = {
 	aguardando_pagamento: ["Aguardando pagamento", "info"],
 	aprovado: ["Pago", "success"],
 	recusado: ["Recusado", "danger"],
 	cancelado: ["Cancelado", "secondary"],
 	estornado: ["Estornado", "secondary"],
 	em_disputa: ["Em disputa", "warning"]
-}, C = {
+}, w = {
 	aplicada: ["Aplicada", "success"],
 	agendada: ["Agendada", "info"],
 	falhou: ["Falhou", "danger"],
 	aguardando_pagamento: ["Aguardando pagamento", "info"],
 	aguardando_confirmacao: ["Aguardando confirmação", "warning"],
 	cancelada: ["Cancelada", "secondary"]
-}, w = {
+}, T = {
 	ativo: ["Ativo", "success"],
 	pendente: ["Convite pendente", "info"],
 	suspenso: ["Suspenso", "warning"],
 	removido: ["Removido", "secondary"]
-}, T = {
+}, E = {
 	monthly: "Mensal",
 	annual: "Anual"
-}, E = {
+}, D = {
 	atualizada: ["Atualizada", "success"],
 	desatualizada: ["Desatualizada", "danger"],
 	sem_envio: ["Aguardando o primeiro envio", "info"],
 	sem_vinculo: ["Sem ligação", "secondary"]
-}, D = {
+}, O = {
 	recebido: ["Recebido", "success"],
 	aguardando: ["Aguardando envio", "warning"],
 	a_retirar: ["Sai no próximo envio", "warning"]
-}, O = {
+}, k = {
 	active: "Contratado",
 	suspended: "Suspenso",
 	expired: "Encerrado"
-}, k = {
+}, A = {
 	cadastro: "Empresa cadastrada",
 	convite: "Convite enviado",
 	pagamento: "Pagamento",
@@ -62,16 +62,16 @@ var v = t(), y = h(), b = {
 	cancelamento_imediato: "Cancelamento imediato",
 	renovacao: "Renovação",
 	override: "Ajuste manual de valor"
-}, A = (t) => k[t] ?? e(t), j = {
+}, j = (t) => A[t] ?? e(t), M = {
 	aceito: "Aceito",
 	pendente: "Aguardando aceite",
 	vencido: "O prazo venceu sem aceite"
-}, M = ({ type: t, status: n, amount: r }) => {
+}, N = ({ type: t, status: n, amount: r }) => {
 	if (t === "cadastro") return null;
-	if (t === "convite") return j[n] ?? e(n);
-	let i = t === "pagamento" ? S[n]?.[0] ?? e(n) : e(n);
-	return r === null ? i : `${i}, ${g(r)}`;
-}, N = ({ kind: e, status: t, reason: n, http_status: r }) => {
+	if (t === "convite") return M[n] ?? e(n);
+	let i = t === "pagamento" ? C[n]?.[0] ?? e(n) : e(n);
+	return r === null ? i : `${i}, ${_(r)}`;
+}, P = ({ kind: e, status: t, reason: n, http_status: r }) => {
 	let i = e === "resumo" ? "Plano e módulos" : "Acesso de uma pessoa";
 	return t === "aceito" ? {
 		subject: i,
@@ -80,7 +80,7 @@ var v = t(), y = h(), b = {
 		subject: i,
 		result: n === "sem_resposta" ? "O Law não respondeu" : `O Law recusou o envio${r ? ` (${r})` : ""}`
 	};
-}, P = {
+}, F = {
 	"backoffice.company_created": "Empresa cadastrada",
 	"backoffice.company_updated": "Cadastro da empresa alterado",
 	"backoffice.company_status_changed": "Situação da empresa alterada",
@@ -88,6 +88,7 @@ var v = t(), y = h(), b = {
 	"backoffice.company_people_viewed": "Pessoas da empresa consultadas",
 	"backoffice.external_user_invited": "Pessoa convidada",
 	"backoffice.law_unit_linked": "Unidade ligada ao Law",
+	"backoffice.law_message_credits_granted": "Créditos do WhatsApp concedidos",
 	"backoffice.law_unit_resent": "Dados da unidade reenviados ao Law",
 	"backoffice.payment_viewed": "Pagamento consultado",
 	"backoffice.refund_requested": "Reembolso solicitado",
@@ -112,16 +113,16 @@ var v = t(), y = h(), b = {
 	"billing.subscription_suspended_for_delinquency": "Assinatura suspensa por inadimplência",
 	"billing.subscription_trial_expired": "Período de teste encerrado",
 	subscription_change_applied: "Mudança de contrato aplicada"
-}, F = (t) => P[t] ?? e(t.replace(/^[a-z]+\./, "")), I = {
+}, ee = (t) => F[t] ?? e(t.replace(/^[a-z]+\./, "")), I = {
 	gateway: "Mercado Pago",
 	system: "Rotina do sistema",
 	customer: "Pessoa da empresa"
 }, L = ({ actor_name: e, actor_type: t }) => e ?? I[t] ?? "Não identificado", R = u();
 function z({ context: e, id: t, title: i, subtitle: s, action: c, query: l, columns: u, row: f, empty: p, noun: m }) {
-	let [h, g] = (0, v.useState)({
+	let [h, g] = (0, y.useState)({
 		query: l,
 		page: 1
-	}), y = h.query === l ? h.page : 1, { data: b, error: x, loading: S, retry: C } = d(e, `${l}&page=${y}`, "Não foi possível carregar esta lista.");
+	}), _ = h.query === l ? h.page : 1, { data: b, error: x, loading: S, retry: C } = d(e, `${l}&page=${_}`, "Não foi possível carregar esta lista.");
 	return /* @__PURE__ */ (0, R.jsx)(o, {
 		id: t,
 		title: i,
@@ -144,7 +145,7 @@ function z({ context: e, id: t, title: i, subtitle: s, action: c, query: l, colu
 			})
 		}), /* @__PURE__ */ (0, R.jsxs)("div", {
 			className: "backoffice-list-panel__footer",
-			children: [/* @__PURE__ */ (0, R.jsx)("span", { children: n(b.meta.total, ...m) }), /* @__PURE__ */ (0, R.jsx)(_, {
+			children: [/* @__PURE__ */ (0, R.jsx)("span", { children: n(b.meta.total, ...m) }), /* @__PURE__ */ (0, R.jsx)(v, {
 				label: `Paginação: ${i}`,
 				meta: b.meta,
 				loading: S,
@@ -170,7 +171,7 @@ var B = [
 	{ label: "Quando" }
 ];
 function V({ context: e, companyId: t }) {
-	let [n, r] = (0, v.useState)(!1);
+	let [n, r] = (0, y.useState)(!1);
 	return /* @__PURE__ */ (0, R.jsx)(z, {
 		context: e,
 		id: "company-record-audit",
@@ -197,7 +198,7 @@ function V({ context: e, companyId: t }) {
 				className: "backoffice-col--primary",
 				scope: "row",
 				"data-label": "O que foi feito",
-				children: F(e.action)
+				children: ee(e.action)
 			}),
 			/* @__PURE__ */ (0, R.jsx)("td", {
 				"data-label": "Quem fez",
@@ -227,11 +228,11 @@ function H({ context: e, subscription: t }) {
 	});
 	let l = (n.base_monthly_amount ?? 0) - (n.monthly_amount ?? 0), u = [
 		["Plano", n.plan_name ?? "Plano sem nome"],
-		["Ciclo", T[n.billing_cycle ?? ""] ?? "Não informado"],
-		["Mensalidade", n.monthly_amount === null ? "Não informada" : g(n.monthly_amount)],
-		["Desconto", n.monthly_amount !== null && l > 0 ? `${g(l)} por mês` : "Nenhum"],
-		["Período atual", n.current_period_starts_at && n.current_period_ends_at ? `${m(n.current_period_starts_at)} a ${m(n.current_period_ends_at)}` : "Não informado"],
-		...n.cancel_at ? [["Encerra em", m(n.cancel_at)]] : []
+		["Ciclo", E[n.billing_cycle ?? ""] ?? "Não informado"],
+		["Mensalidade", n.monthly_amount === null ? "Não informada" : _(n.monthly_amount)],
+		["Desconto", n.monthly_amount !== null && l > 0 ? `${_(l)} por mês` : "Nenhum"],
+		["Período atual", n.current_period_starts_at && n.current_period_ends_at ? `${h(n.current_period_starts_at)} a ${h(n.current_period_ends_at)}` : "Não informado"],
+		...n.cancel_at ? [["Encerra em", h(n.cancel_at)]] : []
 	];
 	return /* @__PURE__ */ (0, R.jsxs)("div", {
 		className: "company-record-contract",
@@ -245,14 +246,14 @@ function H({ context: e, subscription: t }) {
 				children: n.items.map((e) => /* @__PURE__ */ (0, R.jsxs)("li", { children: [/* @__PURE__ */ (0, R.jsx)("div", { children: /* @__PURE__ */ (0, R.jsx)("strong", { children: e.name }) }), /* @__PURE__ */ (0, R.jsxs)("span", { children: [
 					e.quantity,
 					" × ",
-					g(e.unit_price)
+					_(e.unit_price)
 				] })] }, e.id))
 			})] }),
 			/* @__PURE__ */ (0, R.jsxs)("div", { children: [/* @__PURE__ */ (0, R.jsx)("h3", { children: "Mudanças do contrato" }), n.history.length === 0 ? /* @__PURE__ */ (0, R.jsx)(r, { children: "Nenhuma mudança registrada." }) : /* @__PURE__ */ (0, R.jsx)("ul", {
 				className: "backoffice-entries",
-				children: n.history.map((e) => /* @__PURE__ */ (0, R.jsxs)("li", { children: [/* @__PURE__ */ (0, R.jsxs)("div", { children: [/* @__PURE__ */ (0, R.jsx)("strong", { children: A(e.type) }), /* @__PURE__ */ (0, R.jsxs)("span", { children: [i(e.created_at), e.reason && `, ${e.reason}`] })] }), /* @__PURE__ */ (0, R.jsx)(s, {
+				children: n.history.map((e) => /* @__PURE__ */ (0, R.jsxs)("li", { children: [/* @__PURE__ */ (0, R.jsxs)("div", { children: [/* @__PURE__ */ (0, R.jsx)("strong", { children: j(e.type) }), /* @__PURE__ */ (0, R.jsxs)("span", { children: [i(e.created_at), e.reason && `, ${e.reason}`] })] }), /* @__PURE__ */ (0, R.jsx)(s, {
 					value: e.status,
-					labels: C
+					labels: w
 				})] }, e.id))
 			})] })
 		]
@@ -271,13 +272,13 @@ function U({ context: e, record: t }) {
 		title: t.product_name,
 		action: /* @__PURE__ */ (0, R.jsx)(s, {
 			value: t.status,
-			labels: x
+			labels: S
 		}),
 		children: /* @__PURE__ */ (0, R.jsx)(H, {
 			context: e,
 			subscription: t
 		})
-	}, t.id)), /* @__PURE__ */ (0, R.jsx)(p, {
+	}, t.id)), /* @__PURE__ */ (0, R.jsx)(m, {
 		context: e,
 		page: "subscriptions",
 		href: "/backoffice/assinaturas",
@@ -325,17 +326,17 @@ function G({ context: e, companyId: t }) {
 				"data-label": "Status",
 				children: /* @__PURE__ */ (0, R.jsx)(s, {
 					value: e.status,
-					labels: S
+					labels: C
 				})
 			}),
 			/* @__PURE__ */ (0, R.jsx)("td", {
 				className: "backoffice-col--number",
 				"data-label": "Valor",
-				children: g(e.amount)
+				children: _(e.amount)
 			}),
 			/* @__PURE__ */ (0, R.jsx)("td", {
 				"data-label": "Período",
-				children: e.billing_period_starts_at && e.billing_period_ends_at ? `${m(e.billing_period_starts_at)} a ${m(e.billing_period_ends_at)}` : "Não informado"
+				children: e.billing_period_starts_at && e.billing_period_ends_at ? `${h(e.billing_period_starts_at)} a ${h(e.billing_period_ends_at)}` : "Não informado"
 			}),
 			/* @__PURE__ */ (0, R.jsx)("td", {
 				"data-label": "Pago em",
@@ -399,7 +400,7 @@ function Y({ context: e, companyId: t }) {
 				"data-label": "Situação",
 				children: [/* @__PURE__ */ (0, R.jsx)(s, {
 					value: e.status,
-					labels: w
+					labels: T
 				}), e.invitation_expires_at && /* @__PURE__ */ (0, R.jsxs)("small", { children: [
 					new Date(e.invitation_expires_at) < /* @__PURE__ */ new Date() ? "Venceu em" : "Vence em",
 					" ",
@@ -422,7 +423,7 @@ function Y({ context: e, companyId: t }) {
 }
 // resources/js/backoffice/company-record/summary-tab.tsx
 function X({ context: e, record: t, onOpenUnit: a, onOpenPayments: u }) {
-	let { company: d, law: f, subscriptions: h, activity: _, support: v } = t, y = h.filter((e) => e.status !== "encerrada"), b = y.reduce((e, t) => e + (t.monthly_amount ?? 0), 0), S = f.units.filter((e) => e.state === "desatualizada"), C = f.units.filter((e) => e.state !== "sem_vinculo"), w = S[0], T = y.filter((e) => e.status === "inadimplente");
+	let { company: d, law: f, subscriptions: p, activity: g, support: v } = t, y = p.filter((e) => e.status !== "encerrada"), b = y.reduce((e, t) => e + (t.monthly_amount ?? 0), 0), x = f.units.filter((e) => e.state === "desatualizada"), C = f.units.filter((e) => e.state !== "sem_vinculo"), w = x[0], T = y.filter((e) => e.status === "inadimplente");
 	return /* @__PURE__ */ (0, R.jsxs)(R.Fragment, { children: [
 		T.length > 0 && /* @__PURE__ */ (0, R.jsxs)("div", {
 			className: "company-record-notice",
@@ -435,7 +436,7 @@ function X({ context: e, record: t, onOpenUnit: a, onOpenPayments: u }) {
 		}),
 		w && /* @__PURE__ */ (0, R.jsxs)("div", {
 			className: "company-record-notice",
-			children: [/* @__PURE__ */ (0, R.jsxs)("p", { children: [/* @__PURE__ */ (0, R.jsx)("strong", { children: S.length === 1 ? `A ${w.name} está desatualizada no Law.` : `${S.length} unidades estão desatualizadas no Law.` }), S.length === 1 && w.last_accepted_at && ` O último envio aceito foi em ${i(w.last_accepted_at, w.time_zone)}.`] }), /* @__PURE__ */ (0, R.jsx)("button", {
+			children: [/* @__PURE__ */ (0, R.jsxs)("p", { children: [/* @__PURE__ */ (0, R.jsx)("strong", { children: x.length === 1 ? `A ${w.name} está desatualizada no Law.` : `${x.length} unidades estão desatualizadas no Law.` }), x.length === 1 && w.last_accepted_at && ` O último envio aceito foi em ${i(w.last_accepted_at, w.time_zone)}.`] }), /* @__PURE__ */ (0, R.jsx)("button", {
 				className: "fs-btn fs-btn-outline-primary",
 				type: "button",
 				onClick: () => a(w),
@@ -447,7 +448,7 @@ function X({ context: e, record: t, onOpenUnit: a, onOpenPayments: u }) {
 			children: [
 				/* @__PURE__ */ (0, R.jsx)(l, {
 					label: "Mensalidade",
-					value: g(b),
+					value: _(b),
 					note: n(y.length, "assinatura em vigor", "assinaturas em vigor")
 				}),
 				/* @__PURE__ */ (0, R.jsx)(l, {
@@ -473,12 +474,12 @@ function X({ context: e, record: t, onOpenUnit: a, onOpenPayments: u }) {
 				id: "company-record-activity",
 				title: "O que aconteceu",
 				subtitle: "Cadastro, convites, cobranças e mudanças de contrato mais recentes.",
-				children: _.length === 0 ? /* @__PURE__ */ (0, R.jsx)(r, { children: "Nada registrado ainda." }) : /* @__PURE__ */ (0, R.jsx)("ul", {
+				children: g.length === 0 ? /* @__PURE__ */ (0, R.jsx)(r, { children: "Nada registrado ainda." }) : /* @__PURE__ */ (0, R.jsx)("ul", {
 					className: "backoffice-timeline",
-					children: _.map((e) => /* @__PURE__ */ (0, R.jsxs)("li", { children: [/* @__PURE__ */ (0, R.jsx)("time", {
+					children: g.map((e) => /* @__PURE__ */ (0, R.jsxs)("li", { children: [/* @__PURE__ */ (0, R.jsx)("time", {
 						dateTime: e.at,
 						children: i(e.at)
-					}), /* @__PURE__ */ (0, R.jsxs)("div", { children: [/* @__PURE__ */ (0, R.jsx)("strong", { children: A(e.type) }), /* @__PURE__ */ (0, R.jsx)("span", { children: M(e) })] })] }, e.id))
+					}), /* @__PURE__ */ (0, R.jsxs)("div", { children: [/* @__PURE__ */ (0, R.jsx)("strong", { children: j(e.type) }), /* @__PURE__ */ (0, R.jsx)("span", { children: N(e) })] })] }, e.id))
 				})
 			}), /* @__PURE__ */ (0, R.jsxs)("div", {
 				className: "company-record-stack",
@@ -487,7 +488,7 @@ function X({ context: e, record: t, onOpenUnit: a, onOpenPayments: u }) {
 						id: "company-record-support",
 						title: "Chamados",
 						subtitle: v.open === 0 ? "Nenhum aberto" : n(v.open, "aberto", "abertos"),
-						action: /* @__PURE__ */ (0, R.jsx)(p, {
+						action: /* @__PURE__ */ (0, R.jsx)(m, {
 							context: e,
 							page: "team-support",
 							href: "/backoffice/suporte",
@@ -498,7 +499,7 @@ function X({ context: e, record: t, onOpenUnit: a, onOpenPayments: u }) {
 						children: v.tickets.length > 0 && /* @__PURE__ */ (0, R.jsx)("ul", {
 							className: "backoffice-entries",
 							children: v.tickets.map((t) => /* @__PURE__ */ (0, R.jsx)("li", { children: /* @__PURE__ */ (0, R.jsxs)("div", { children: [
-								/* @__PURE__ */ (0, R.jsx)(p, {
+								/* @__PURE__ */ (0, R.jsx)(m, {
 									context: e,
 									page: "team-support",
 									href: "/backoffice/suporte",
@@ -510,7 +511,7 @@ function X({ context: e, record: t, onOpenUnit: a, onOpenPayments: u }) {
 								/* @__PURE__ */ (0, R.jsxs)("span", { children: [
 									t.unit ?? "Nenhuma unidade específica",
 									", aberto em ",
-									m(t.opened_at)
+									h(t.opened_at)
 								] })
 							] }) }, t.id))
 						})
@@ -518,11 +519,11 @@ function X({ context: e, record: t, onOpenUnit: a, onOpenPayments: u }) {
 					/* @__PURE__ */ (0, R.jsxs)(o, {
 						id: "company-record-contract",
 						title: "Contratos",
-						children: [h.length === 0 ? /* @__PURE__ */ (0, R.jsx)(r, { children: "Esta empresa ainda não tem assinatura." }) : /* @__PURE__ */ (0, R.jsx)("ul", {
+						children: [p.length === 0 ? /* @__PURE__ */ (0, R.jsx)(r, { children: "Esta empresa ainda não tem assinatura." }) : /* @__PURE__ */ (0, R.jsx)("ul", {
 							className: "backoffice-entries",
-							children: h.map((e) => /* @__PURE__ */ (0, R.jsxs)("li", { children: [/* @__PURE__ */ (0, R.jsxs)("div", { children: [/* @__PURE__ */ (0, R.jsx)("strong", { children: e.plan_name ?? "Plano sem nome" }), /* @__PURE__ */ (0, R.jsxs)("span", { children: [e.product_name, e.monthly_amount !== null && `, ${g(e.monthly_amount)} por mês`] })] }), /* @__PURE__ */ (0, R.jsx)(s, {
+							children: p.map((e) => /* @__PURE__ */ (0, R.jsxs)("li", { children: [/* @__PURE__ */ (0, R.jsxs)("div", { children: [/* @__PURE__ */ (0, R.jsx)("strong", { children: e.plan_name ?? "Plano sem nome" }), /* @__PURE__ */ (0, R.jsxs)("span", { children: [e.product_name, e.monthly_amount !== null && `, ${_(e.monthly_amount)} por mês`] })] }), /* @__PURE__ */ (0, R.jsx)(s, {
 								value: e.status,
-								labels: x
+								labels: S
 							})] }, e.id))
 						}), f.contract?.valid_until && /* @__PURE__ */ (0, R.jsxs)("p", {
 							className: "company-record-footnote",
@@ -541,7 +542,7 @@ function X({ context: e, record: t, onOpenUnit: a, onOpenPayments: u }) {
 							children: [
 								/* @__PURE__ */ (0, R.jsxs)("div", { children: [/* @__PURE__ */ (0, R.jsx)("dt", { children: d.document_type === "cpf" ? "CPF" : "CNPJ" }), /* @__PURE__ */ (0, R.jsx)("dd", { children: d.document_masked })] }),
 								/* @__PURE__ */ (0, R.jsxs)("div", { children: [/* @__PURE__ */ (0, R.jsx)("dt", { children: "Administração" }), /* @__PURE__ */ (0, R.jsx)("dd", { children: d.admin ? /* @__PURE__ */ (0, R.jsxs)(R.Fragment, { children: [d.admin.name, /* @__PURE__ */ (0, R.jsx)("span", { children: d.admin.email_masked })] }) : "Sem administrador ativo" })] }),
-								/* @__PURE__ */ (0, R.jsxs)("div", { children: [/* @__PURE__ */ (0, R.jsx)("dt", { children: "Cliente desde" }), /* @__PURE__ */ (0, R.jsx)("dd", { children: d.created_at ? m(d.created_at) : "Não informado" })] })
+								/* @__PURE__ */ (0, R.jsxs)("div", { children: [/* @__PURE__ */ (0, R.jsx)("dt", { children: "Cliente desde" }), /* @__PURE__ */ (0, R.jsx)("dd", { children: d.created_at ? h(d.created_at) : "Não informado" })] })
 							]
 						})
 					})
@@ -557,7 +558,7 @@ var Z = {
 	recusado: "O Law recusou a consulta das unidades. Confira a Saúde da plataforma."
 };
 function Q({ context: e, companyId: t, unit: i, busy: s, onLink: c }) {
-	let { data: l, error: u, retry: f } = d(e, `/backoffice/companies/${encodeURIComponent(t)}/law-units/${encodeURIComponent(i.id)}/link`, "Não foi possível carregar as unidades do Law."), [p, m] = (0, v.useState)(""), h = l?.units ?? [], g = h.find(({ id: e }) => e === p), _ = [...new Set(h.map(({ organization: e }) => e))], y = async (t) => {
+	let { data: l, error: u, retry: f } = d(e, `/backoffice/companies/${encodeURIComponent(t)}/law-units/${encodeURIComponent(i.id)}/link`, "Não foi possível carregar as unidades do Law."), [p, m] = (0, y.useState)(""), h = l?.units ?? [], g = h.find(({ id: e }) => e === p), _ = [...new Set(h.map(({ organization: e }) => e))], v = async (t) => {
 		if (t.preventDefault(), !g || s) return;
 		let r = i.people === 0 ? "" : ` ${n(i.people, "pessoa desta unidade recebe", "pessoas desta unidade recebem")} acesso a ela.`, a = g.people === 0 ? "" : ` No Law, ${n(g.people, "pessoa já usa", "pessoas já usam")} esta unidade: confirme que é a mesma.`;
 		await window.BackofficeDialog.confirm({
@@ -577,7 +578,7 @@ function Q({ context: e, companyId: t, unit: i, busy: s, onLink: c }) {
 		}) : l ? l.state === "normal" ? h.length === 0 ? /* @__PURE__ */ (0, R.jsxs)(r, { children: [l.linked > 0 ? "Todas as unidades do Law já estão ligadas a uma unidade do Cloud." : "O Law ainda não tem unidades ativas.", " Crie a unidade no Law e volte aqui para ligá-la."] }) : /* @__PURE__ */ (0, R.jsxs)("form", {
 			className: "company-record-link",
 			"aria-labelledby": "company-record-modules",
-			onSubmit: (e) => void y(e),
+			onSubmit: (e) => void v(e),
 			children: [
 				/* @__PURE__ */ (0, R.jsxs)("label", {
 					className: "backoffice-field",
@@ -622,22 +623,150 @@ function Q({ context: e, companyId: t, unit: i, busy: s, onLink: c }) {
 		})
 	});
 }
+// resources/js/backoffice/company-record/message-credits.tsx
+var te = {
+	sem_configuracao: "O envio ao Fokus Law não está configurado neste ambiente.",
+	sem_resposta: "O Law não respondeu: o saldo não pôde ser consultado agora.",
+	recusado: "O Law recusou a consulta do saldo. Confira a Saúde da plataforma."
+}, $ = (e) => n(e, "crédito", "créditos");
+function ne({ context: e, companyId: t, unit: n, canGrant: c }) {
+	let l = `/backoffice/companies/${encodeURIComponent(t)}/law-units/${encodeURIComponent(n.id)}/message-credits`, { data: u, error: m, retry: h } = d(e, l, "Não foi possível carregar os créditos."), [g, _] = (0, y.useState)(null), [v, b] = (0, y.useState)(""), [x, S] = (0, y.useState)(""), [C, w] = (0, y.useState)(!1), [T, E] = (0, y.useState)(null), D = (0, y.useRef)(null), O = g ?? u, k = async (t) => {
+		if (t.preventDefault(), C) return;
+		let r = Number(v);
+		if (await window.BackofficeDialog.confirm({
+			title: `Conceder ${$(r)}?`,
+			message: `A cortesia vai para ${n.name}. Cada crédito vale uma mensagem de WhatsApp. A concessão não pode ser desfeita por esta tela.`,
+			confirmText: "Conceder",
+			variant: "primary"
+		}) && !e.signal.aborted) {
+			w(!0), E(null), D.current ??= crypto.randomUUID();
+			try {
+				let t = await e.api.request(l, {
+					method: "POST",
+					body: {
+						request_id: D.current,
+						amount: r,
+						reason: x
+					}
+				});
+				if (e.signal.aborted) return;
+				D.current = null, _(t), b(""), S(""), E({
+					tone: "success",
+					text: t.state === "normal" ? `${n.name} recebeu ${$(r)}.` : "Concessão registrada. O Law ainda não confirmou; o envio se repete a cada 5 minutos."
+				});
+			} catch (t) {
+				if (e.signal.aborted) return;
+				let n = t.status, r = n !== void 0 && n < 500 && n !== 408;
+				r && (D.current = null), n === 409 && (_(null), h()), E({
+					tone: "danger",
+					text: r ? p(t, "O servidor recusou a concessão.") : "Não houve confirmação. Tente de novo sem mudar os campos: o pedido não se repete."
+				});
+			} finally {
+				e.signal.aborted || w(!1);
+			}
+		}
+	};
+	return /* @__PURE__ */ (0, R.jsx)(o, {
+		id: "company-record-credits",
+		title: "Créditos do WhatsApp",
+		subtitle: "Cada crédito vale uma mensagem. O saldo é lido no Law na hora.",
+		children: m && !O ? /* @__PURE__ */ (0, R.jsx)(a, {
+			message: m,
+			onRetry: h
+		}) : O ? /* @__PURE__ */ (0, R.jsxs)(R.Fragment, { children: [
+			O.state === "normal" ? /* @__PURE__ */ (0, R.jsxs)(r, { children: [
+				"Saldo: ",
+				/* @__PURE__ */ (0, R.jsx)("strong", { children: $(O.balance ?? 0) }),
+				", de ",
+				(O.granted ?? 0).toLocaleString("pt-BR"),
+				" recebidos."
+			] }) : /* @__PURE__ */ (0, R.jsx)(r, { children: te[O.state] }),
+			O.grants.length > 0 && /* @__PURE__ */ (0, R.jsx)("ul", {
+				className: "backoffice-entries",
+				children: O.grants.map((e) => /* @__PURE__ */ (0, R.jsxs)("li", { children: [/* @__PURE__ */ (0, R.jsxs)("div", { children: [
+					/* @__PURE__ */ (0, R.jsxs)("strong", { children: [$(e.amount), " de cortesia"] }),
+					/* @__PURE__ */ (0, R.jsx)("span", { children: e.reason }),
+					/* @__PURE__ */ (0, R.jsxs)("span", { children: [i(e.created_at, n.time_zone), e.created_by && `, por ${e.created_by}`] })
+				] }), /* @__PURE__ */ (0, R.jsx)(s, {
+					value: e.delivered ? "sim" : "nao",
+					labels: {
+						sim: ["No Law", "success"],
+						nao: ["Aguardando o Law", "warning"]
+					}
+				})] }, e.id))
+			}),
+			c && n.status === "ativo" && /* @__PURE__ */ (0, R.jsxs)("form", {
+				className: "company-record-link",
+				"aria-label": "Conceder cortesia",
+				onSubmit: (e) => void k(e),
+				children: [
+					/* @__PURE__ */ (0, R.jsxs)("label", {
+						className: "backoffice-field",
+						htmlFor: "company-record-credit-amount",
+						children: [/* @__PURE__ */ (0, R.jsx)("span", { children: "Quantidade de créditos" }), /* @__PURE__ */ (0, R.jsx)("input", {
+							className: "fs-form-control",
+							id: "company-record-credit-amount",
+							type: "number",
+							inputMode: "numeric",
+							min: 1,
+							max: O.max_courtesy,
+							step: 1,
+							required: !0,
+							value: v,
+							onChange: (e) => b(e.target.value)
+						})]
+					}),
+					/* @__PURE__ */ (0, R.jsxs)("label", {
+						className: "backoffice-field",
+						htmlFor: "company-record-credit-reason",
+						children: [/* @__PURE__ */ (0, R.jsx)("span", { children: "Motivo (só a equipe vê)" }), /* @__PURE__ */ (0, R.jsx)("input", {
+							className: "fs-form-control",
+							id: "company-record-credit-reason",
+							type: "text",
+							minLength: 5,
+							maxLength: 300,
+							required: !0,
+							value: x,
+							onChange: (e) => S(e.target.value)
+						})]
+					}),
+					/* @__PURE__ */ (0, R.jsxs)("p", { children: [
+						"Até ",
+						O.max_courtesy.toLocaleString("pt-BR"),
+						" por vez."
+					] }),
+					/* @__PURE__ */ (0, R.jsx)("button", {
+						className: "fs-btn fs-btn-primary",
+						type: "submit",
+						"aria-disabled": C || void 0,
+						children: C ? "Concedendo…" : "Conceder cortesia"
+					})
+				]
+			}),
+			T && /* @__PURE__ */ (0, R.jsx)(f, { ...T })
+		] }) : /* @__PURE__ */ (0, R.jsx)("p", {
+			className: "backoffice-list-note",
+			role: "status",
+			children: "Carregando…"
+		})
+	});
+}
 // resources/js/backoffice/company-record/units-tab.tsx
-function $({ company: e, support: t }, n) {
+function re({ company: e, support: t }, n) {
 	if (!t?.law_account) return null;
 	let r = t.by_unit[n.id];
 	return r ? `?chamado=${r}&entrar=1` : e.status === "ativa" && n.status === "ativo" ? `?empresa=${encodeURIComponent(e.id)}&unidade=${encodeURIComponent(n.id)}&entrar=1` : null;
 }
-function ee({ context: e, record: t, selected: a, sending: c, onSelect: l, onResend: u, onLink: d }) {
-	let { units: f, enabled: m } = t.law;
+function ie({ context: e, record: t, selected: a, sending: c, onSelect: l, onResend: u, onLink: d }) {
+	let { units: f, enabled: p } = t.law;
 	if (!a) return /* @__PURE__ */ (0, R.jsx)(o, {
 		id: "company-record-units",
 		title: "Unidades no Fokus Law",
 		children: /* @__PURE__ */ (0, R.jsx)(r, { children: "Esta empresa ainda não tem unidades do Fokus Law." })
 	});
-	let h = t.can_resend && m, g = $(t, a);
+	let h = t.can_resend && p, g = re(t, a);
 	return /* @__PURE__ */ (0, R.jsxs)(R.Fragment, { children: [
-		!m && /* @__PURE__ */ (0, R.jsx)("div", {
+		!p && /* @__PURE__ */ (0, R.jsx)("div", {
 			className: "company-record-notice",
 			children: /* @__PURE__ */ (0, R.jsx)("p", { children: "O envio ao Fokus Law não está configurado neste ambiente. Os dados abaixo mostram só o que já foi enviado." })
 		}),
@@ -698,7 +827,7 @@ function ee({ context: e, record: t, selected: a, sending: c, onSelect: l, onRes
 								"data-label": "Situação no Law",
 								children: /* @__PURE__ */ (0, R.jsx)(s, {
 									value: e.state,
-									labels: E
+									labels: D
 								})
 							}),
 							/* @__PURE__ */ (0, R.jsx)("td", {
@@ -743,7 +872,7 @@ function ee({ context: e, record: t, selected: a, sending: c, onSelect: l, onRes
 				id: "company-record-modules",
 				title: `Módulos da ${a.name}`,
 				subtitle: "A situação no contrato e, ao lado, o que o Law já recebeu.",
-				action: g && /* @__PURE__ */ (0, R.jsx)(p, {
+				action: g && /* @__PURE__ */ (0, R.jsx)(m, {
 					context: e,
 					page: "team-support",
 					href: "/backoffice/suporte",
@@ -753,9 +882,9 @@ function ee({ context: e, record: t, selected: a, sending: c, onSelect: l, onRes
 				}),
 				children: [a.modules.length === 0 ? /* @__PURE__ */ (0, R.jsx)(r, { children: "Nenhum módulo contratado." }) : /* @__PURE__ */ (0, R.jsx)("ul", {
 					className: "backoffice-entries",
-					children: a.modules.map((e) => /* @__PURE__ */ (0, R.jsxs)("li", { children: [/* @__PURE__ */ (0, R.jsxs)("div", { children: [/* @__PURE__ */ (0, R.jsx)("strong", { children: e.name }), /* @__PURE__ */ (0, R.jsx)("span", { children: e.state === "a_retirar" ? "Fora do contrato" : O[e.status] ?? e.status })] }), /* @__PURE__ */ (0, R.jsx)(s, {
+					children: a.modules.map((e) => /* @__PURE__ */ (0, R.jsxs)("li", { children: [/* @__PURE__ */ (0, R.jsxs)("div", { children: [/* @__PURE__ */ (0, R.jsx)("strong", { children: e.name }), /* @__PURE__ */ (0, R.jsx)("span", { children: e.state === "a_retirar" ? "Fora do contrato" : k[e.status] ?? e.status })] }), /* @__PURE__ */ (0, R.jsx)(s, {
 						value: e.state,
-						labels: D
+						labels: O
 					})] }, e.code))
 				}), /* @__PURE__ */ (0, R.jsxs)("p", {
 					className: "company-record-footnote",
@@ -767,7 +896,7 @@ function ee({ context: e, record: t, selected: a, sending: c, onSelect: l, onRes
 				children: a.deliveries.length === 0 ? /* @__PURE__ */ (0, R.jsx)(r, { children: "Nenhum envio registrado ainda." }) : /* @__PURE__ */ (0, R.jsx)("ul", {
 					className: "backoffice-timeline",
 					children: a.deliveries.map((e) => {
-						let { subject: t, result: n } = N(e);
+						let { subject: t, result: n } = P(e);
 						return /* @__PURE__ */ (0, R.jsxs)("li", {
 							"data-status": e.status,
 							children: [/* @__PURE__ */ (0, R.jsx)("time", {
@@ -778,11 +907,17 @@ function ee({ context: e, record: t, selected: a, sending: c, onSelect: l, onRes
 					})
 				})
 			})]
-		})
+		}),
+		a.state !== "sem_vinculo" && /* @__PURE__ */ (0, R.jsx)(ne, {
+			context: e,
+			companyId: t.company.id,
+			unit: a,
+			canGrant: h
+		}, a.id)
 	] });
 }
 // resources/js/backoffice/company-record/company-record.tsx
-var te = [
+var ae = [
 	{
 		id: "resumo",
 		label: "Resumo",
@@ -814,8 +949,8 @@ var te = [
 		permission: "platform.audit.view_commercial"
 	}
 ];
-function ne({ context: e, companyId: t }) {
-	let [n, r] = (0, v.useState)({ state: "loading" }), i = te.filter(({ permission: t }) => t === null || e.permissions.has(t)), [o, c] = (0, v.useState)(() => i.find(({ id: e }) => e === new URLSearchParams(location.search).get("aba"))?.id ?? "resumo"), [l, u] = (0, v.useState)(() => new URLSearchParams(location.search).get("unidade")), [d, h] = (0, v.useState)(null), [g, _] = (0, v.useState)(null), y = (0, v.useRef)(/* @__PURE__ */ new Map()), x = (0, v.useCallback)(async () => {
+function oe({ context: e, companyId: t }) {
+	let [n, r] = (0, y.useState)({ state: "loading" }), i = ae.filter(({ permission: t }) => t === null || e.permissions.has(t)), [o, c] = (0, y.useState)(() => i.find(({ id: e }) => e === new URLSearchParams(location.search).get("aba"))?.id ?? "resumo"), [l, u] = (0, y.useState)(() => new URLSearchParams(location.search).get("unidade")), [d, f] = (0, y.useState)(null), [g, _] = (0, y.useState)(null), v = (0, y.useRef)(/* @__PURE__ */ new Map()), b = (0, y.useCallback)(async () => {
 		r({ state: "loading" });
 		try {
 			let n = await e.api.request(`/backoffice/companies/${encodeURIComponent(t)}/record`, { signal: e.signal });
@@ -826,21 +961,21 @@ function ne({ context: e, companyId: t }) {
 		} catch (t) {
 			e.signal.aborted || r({
 				state: "error",
-				message: f(t, "Não foi possível carregar a empresa.")
+				message: p(t, "Não foi possível carregar a empresa.")
 			});
 		}
 	}, [t, e]);
-	(0, v.useEffect)(() => {
-		x();
-	}, [x]);
-	let S = (0, v.useRef)(!1);
-	(0, v.useEffect)(() => {
+	(0, y.useEffect)(() => {
+		b();
+	}, [b]);
+	let S = (0, y.useRef)(!1);
+	(0, y.useEffect)(() => {
 		S.current && document.getElementById("company-record-modules")?.focus(), S.current = !1;
 	}, [n]);
 	let C = (e, t = !1) => {
 		c(e);
 		let n = new URLSearchParams(location.search);
-		e === "resumo" ? n.delete("aba") : n.set("aba", e), n.delete("unidade"), history.replaceState(history.state, "", `${location.pathname}?${n}`), t && y.current.get(e)?.focus();
+		e === "resumo" ? n.delete("aba") : n.set("aba", e), n.delete("unidade"), history.replaceState(history.state, "", `${location.pathname}?${n}`), t && v.current.get(e)?.focus();
 	}, w = (e) => {
 		u(e);
 		let t = new URLSearchParams(location.search);
@@ -866,7 +1001,7 @@ function ne({ context: e, companyId: t }) {
 			}
 		}
 	} : t), D = async (n) => {
-		h(n.id), _(null), u(n.id);
+		f(n.id), _(null), u(n.id);
 		try {
 			let r = await e.api.request(`/backoffice/companies/${encodeURIComponent(t)}/law-units/${encodeURIComponent(n.id)}/resend`, { method: "POST" });
 			if (e.signal.aborted) return;
@@ -880,13 +1015,13 @@ function ne({ context: e, companyId: t }) {
 		} catch (t) {
 			e.signal.aborted || _({
 				ok: !1,
-				text: f(t, "Não foi possível reenviar agora.")
+				text: p(t, "Não foi possível reenviar agora.")
 			});
 		} finally {
-			e.signal.aborted || h(null);
+			e.signal.aborted || f(null);
 		}
 	}, O = async (n, r) => {
-		h(n.id), _(null), u(n.id);
+		f(n.id), _(null), u(n.id);
 		try {
 			let i = await e.api.request(`/backoffice/companies/${encodeURIComponent(t)}/law-units/${encodeURIComponent(n.id)}/link`, {
 				method: "POST",
@@ -906,12 +1041,12 @@ function ne({ context: e, companyId: t }) {
 			let n = t.status;
 			return _({
 				ok: !1,
-				text: n === 503 || n && n < 500 && n !== 408 ? f(t, "O servidor recusou a ligação.") : "Não houve confirmação do servidor. Recarregue a ficha e confira a unidade antes de tentar de novo."
+				text: n === 503 || n && n < 500 && n !== 408 ? p(t, "O servidor recusou a ligação.") : "Não houve confirmação do servidor. Recarregue a ficha e confira a unidade antes de tentar de novo."
 			}), !1;
 		} finally {
-			e.signal.aborted || h(null);
+			e.signal.aborted || f(null);
 		}
-	}, k = /* @__PURE__ */ (0, R.jsx)(p, {
+	}, k = /* @__PURE__ */ (0, R.jsx)(m, {
 		context: e,
 		page: "companies",
 		href: "/backoffice/empresas",
@@ -938,7 +1073,7 @@ function ne({ context: e, companyId: t }) {
 		}),
 		/* @__PURE__ */ (0, R.jsx)(a, {
 			message: n.message,
-			onRetry: () => void x()
+			onRetry: () => void b()
 		})
 	] });
 	let { record: A } = n, j = A.law.units, M = j.find((e) => e.id === l) ?? j.find((e) => e.state === "desatualizada") ?? j[0];
@@ -951,11 +1086,11 @@ function ne({ context: e, companyId: t }) {
 				children: [
 					/* @__PURE__ */ (0, R.jsx)("span", { children: "Ficha da empresa" }),
 					/* @__PURE__ */ (0, R.jsx)("h1", { children: A.company.legal_name }),
-					/* @__PURE__ */ (0, R.jsxs)("p", { children: [A.law.contract?.plan_name ?? "Sem plano do Fokus Law", A.company.created_at && `, cliente desde ${m(A.company.created_at)}`] })
+					/* @__PURE__ */ (0, R.jsxs)("p", { children: [A.law.contract?.plan_name ?? "Sem plano do Fokus Law", A.company.created_at && `, cliente desde ${h(A.company.created_at)}`] })
 				]
 			}), /* @__PURE__ */ (0, R.jsx)(s, {
 				value: A.company.status,
-				labels: b
+				labels: x
 			})]
 		}),
 		/* @__PURE__ */ (0, R.jsx)("div", {
@@ -965,7 +1100,7 @@ function ne({ context: e, companyId: t }) {
 			onKeyDown: T,
 			children: i.map(({ id: e, label: t }) => /* @__PURE__ */ (0, R.jsx)("button", {
 				ref: (t) => {
-					t && y.current.set(e, t);
+					t && v.current.set(e, t);
 				},
 				className: `fs-nav-link${o === e ? " is-active" : ""}`,
 				type: "button",
@@ -1002,7 +1137,7 @@ function ne({ context: e, companyId: t }) {
 					},
 					onOpenPayments: i.some(({ id: e }) => e === "pagamentos") ? () => C("pagamentos", !0) : null
 				}),
-				o === "unidades" && /* @__PURE__ */ (0, R.jsx)(ee, {
+				o === "unidades" && /* @__PURE__ */ (0, R.jsx)(ie, {
 					context: e,
 					record: A,
 					selected: M,
@@ -1032,11 +1167,11 @@ function ne({ context: e, companyId: t }) {
 	] });
 }
 // resources/js/backoffice/company-record/index.tsx
-function re(e, t) {
+function se(e, t) {
 	let n = e.querySelector("[data-company-record]");
 	if (!n) throw Error("A ficha da empresa não encontrou o seu contêiner.");
-	let r = new URLSearchParams(location.search).get("id"), i = (0, y.createRoot)(n);
-	return i.render(r ? /* @__PURE__ */ (0, R.jsx)(ne, {
+	let r = new URLSearchParams(location.search).get("id"), i = (0, b.createRoot)(n);
+	return i.render(r ? /* @__PURE__ */ (0, R.jsx)(oe, {
 		context: t,
 		companyId: r
 	}) : /* @__PURE__ */ (0, R.jsxs)(R.Fragment, { children: [/* @__PURE__ */ (0, R.jsx)("h1", {
@@ -1048,4 +1183,4 @@ function re(e, t) {
 		children: "Abra a ficha pela lista de empresas. Este endereço não informa qual empresa mostrar."
 	})] })), () => i.unmount();
 }
-export { re as mount };
+export { se as mount };

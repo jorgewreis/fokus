@@ -9,6 +9,7 @@ import { notificationErrors, NotificationService, NotificationWorkspaceNotFoundE
 import { isAllSpaces } from './space-scope.js';
 import { lawContext } from './permission-gate.js';
 import { SignatureService } from './signatures.js';
+import { canSendNow, sendWithCredit } from './message-credits.js';
 import { ChannelError, deliversNotices, MESSAGE_CHANNELS, readMessagingConfig, type ChannelAdapter, type MessageChannel, type MessagingConfig } from './channels.js';
 import { recordAudit } from './audit-log.js';
 
@@ -197,11 +198,13 @@ export async function dispatchForUser(pool: Pool, input: DispatchInput): Promise
     for (const planned of planMessages([contact.channel], preview, day)) {
       // Simulated runs write nothing to the queue, so a later live run still delivers the same notice.
       if (adapter.simulated) { summary.simulated += 1; continue; }
+      if (!await canSendNow(pool, scope, adapter)) { summary.skipped += 1; continue; }
       const deliveryId = await claimDelivery(pool, scope, contact.channel, planned.key);
       if (!deliveryId) { summary.skipped += 1; continue; }
       let providerMessageId: string | null;
       try {
-        providerMessageId = (await adapter.send({ to: contact.address, subject: planned.subject, text: planned.text })).providerMessageId;
+        providerMessageId = (await sendWithCredit(pool, scope, contact.channel, deliveryId,
+          () => adapter.send({ to: contact.address, subject: planned.subject, text: planned.text }))).providerMessageId;
       } catch (error) {
         // Only a failed send is recorded as failed. A failure to record a successful send leaves the claim to expire.
         const code = error instanceof ChannelError ? error.code : 'unexpected';
